@@ -20,17 +20,40 @@
 #include <QDateTime>
 #include <QVariantMap>
 #include <QList>
+#include <QDesktopServices>
 #include <memory>
 
 class MSTeamsPage : public QWebEnginePage {
+    Q_OBJECT
     public:
         MSTeamsPage(QWebEngineProfile *profile, QObject *parent = nullptr)
             : QWebEnginePage(profile, parent) {
             connect(this, &QWebEnginePage::featurePermissionRequested,
                     this, &MSTeamsPage::handleFeaturePermissionRequested);
+            connect(this, &QWebEnginePage::loadFinished,
+                    this, &MSTeamsPage::onPageLoaded);
         }
 
-    private:
+    private Q_SLOTS:
+        void onPageLoaded(bool ok) {
+            if (!ok) return;
+            // Inject JavaScript to intercept external links
+            QString script = R"(
+                document.addEventListener('click', function(e) {
+                    let link = e.target.closest('a[href]');
+                    if (link && link.href && link.href.match(/^https?:\/\//) && 
+                        !link.href.includes('teams.microsoft.com') && 
+                        !link.href.includes('teams-test.microsoft.com')) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        document.location = 'teamsexternalurl:' + link.href;
+                        return false;
+                    }
+                }, true);
+            )";
+            runJavaScript(script);
+        }
+
         void handleFeaturePermissionRequested(
         const QUrl &securityOrigin,
         QWebEnginePage::Feature feature)
@@ -47,6 +70,17 @@ class MSTeamsPage : public QWebEnginePage {
             default:
                 setFeaturePermission(securityOrigin, feature, PermissionDeniedByUser);
         }
+    }
+
+protected:
+    bool acceptNavigationRequest(const QUrl &url, NavigationType type, bool isMainFrame) override {
+        // Handle custom scheme for external URLs
+        if (url.scheme() == "teamsexternalurl") {
+            QString externalUrl = url.toString().mid(17); // Remove "teamsexternalurl:" prefix
+            QDesktopServices::openUrl(QUrl(externalUrl));
+            return false;
+        }
+        return QWebEnginePage::acceptNavigationRequest(url, type, isMainFrame);
     }
 };
 

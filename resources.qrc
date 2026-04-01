@@ -3,4 +3,7 @@
     <qresource prefix="/">
         <file>Teams.png</file>
     </qresource>
+        <qresource prefix="/">
+        <file>Teams.svg</file>
+    </qresource>
 </RCC>
